@@ -235,14 +235,25 @@ def main():
         with open(schema_path, "r") as f:
             cur.execute(f.read())
 
-    # Check if data already exists
+    # Check if data is complete (containers + trips)
     cur.execute("SELECT COUNT(*) FROM zbox_containers")
-    count = cur.fetchone()[0]
-    if count > 0:
-        print(f"⚡ Database already has {count} containers. Skipping seed.")
+    container_count = cur.fetchone()[0]
+    cur.execute("SELECT COUNT(*) FROM trips")
+    trip_count = cur.fetchone()[0]
+
+    if container_count > 0 and trip_count > 0:
+        print(f"⚡ Database already has {container_count} containers and {trip_count} trips. Skipping seed.")
         cur.close()
         conn.close()
         return
+
+    # Clear incomplete data for clean re-seed
+    if container_count > 0 and trip_count == 0:
+        print("⚠️  Incomplete seed detected. Clearing and re-seeding...")
+        cur.execute("DELETE FROM billing")
+        cur.execute("DELETE FROM trips")
+        cur.execute("DELETE FROM routes")
+        cur.execute("DELETE FROM zbox_containers")
 
     # 1. Containers
     print(f"📦 Generating {NUM_CONTAINERS} containers...")
@@ -273,7 +284,7 @@ def main():
     # Get inserted route ids + data for trip generation
     cur.execute("SELECT id, distance_km, savings, co2_saved FROM routes")
     route_data = [
-        {"id": r[0], "distance_km": r[1], "savings": r[2], "co2_saved": r[3]}
+        {"id": r[0], "distance_km": int(r[1]), "savings": float(r[2]), "co2_saved": float(r[3])}
         for r in cur.fetchall()
     ]
 
